@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+PYTHON="${WXFAV_PYTHON:-$ROOT_DIR/.venv/bin/python}"
+if [ ! -x "$PYTHON" ]; then
+  PYTHON=python3
+fi
+exec "$PYTHON" "$SCRIPT_DIR/wxfav.py" "$@"

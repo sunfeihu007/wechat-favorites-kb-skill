@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT="${WECHAT_FAVORITES_KB_ROOT:-$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)}"
+cd "$ROOT"
+PYTHON="${WXKB_PYTHON:-$ROOT/.venv/bin/python}"
+if [ ! -x "$PYTHON" ]; then
+  PYTHON=python3
+fi
+
+if [ "${WXKB_FULL:-0}" = "1" ]; then
+  exec "$PYTHON" scripts/kb_agent_context.py --limit "${WXKB_LIMIT:-5}" --refined-limit "${WXKB_REFINED_LIMIT:-2}" "$@"
+fi
+
+exec "$PYTHON" scripts/kb_agent_context.py --compact --omit-links --omit-paths --limit "${WXKB_LIMIT:-4}" --refined-limit "${WXKB_REFINED_LIMIT:-1}" --source-limit "${WXKB_SOURCE_LIMIT:-4}" "$@"
