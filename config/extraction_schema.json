@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "wechat-kb-article-extraction",
+  "description": "单篇微信收藏文章的 LLM 结构化提取结果。开放词表：tools/methods/topics 的 name 不受任何预定义列表限制。",
+  "type": "object",
+  "required": ["topics", "tools", "methods", "scenarios", "summary"],
+  "properties": {
+    "favorite_id": { "type": "string", "description": "由运行脚本回填，不要求模型输出" },
+    "content_hash": { "type": "string", "description": "由运行脚本回填，用于增量缓存" },
+    "language": { "type": "string", "enum": ["zh", "en", "mixed"] },
+    "topics": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "description": "主题名，开放词表，2-12 个字" },
+          "community_hint": {
+            "type": "string",
+            "description": "就近挂靠的既有社区，保持图谱结构兼容",
+            "enum": ["知识库与图谱", "Agent 工程", "模型与多模态", "使用技巧", "PPT 与视觉表达", "AI 新闻与趋势", "企业级架构", "数据分析与问数", "自动化与工具链", "产品商业与案例"]
+          }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["name", "role", "usage"],
+        "properties": {
+          "name": { "type": "string", "description": "工具/产品/项目的规范名称，保留官方大小写，如 PPT Master、draw.io" },
+          "aliases": { "type": "array", "items": { "type": "string" }, "description": "文中出现的其他写法，如 pptmaster、ppt-master" },
+          "kind": { "type": "string", "enum": ["product", "skill", "framework", "model", "protocol", "platform", "other"] },
+          "role": { "type": "string", "enum": ["core", "secondary", "mentioned"], "description": "core=文章主角；secondary=配合使用；mentioned=仅提及" },
+          "usage": { "type": "string", "description": "这篇文章里它被怎么用，不超过 60 字。role=mentioned 时可写'仅提及'" },
+          "unique_points": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "仅当文章给出了不同于常见做法的独特用法时才填：自制 skill、特殊参数、组合技巧、踩坑结论。常规介绍一律留空数组"
+          }
+        }
+      }
+    },
+    "methods": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["name", "summary"],
+        "properties": {
+          "name": { "type": "string", "description": "方法名，动宾结构，如'图片转可编辑 PPT'，开放词表" },
+          "summary": { "type": "string", "description": "做法概述，不超过 80 字" },
+          "steps": { "type": "array", "items": { "type": "string" }, "maxItems": 6, "description": "关键步骤，可省略" },
+          "tools_used": { "type": "array", "items": { "type": "string" } },
+          "is_unique": { "type": "boolean", "description": "是否是作者原创/少见的做法" },
+          "unique_reason": { "type": "string", "description": "is_unique=true 时说明独特在哪，不超过 50 字" }
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "type": "string" },
+      "description": "适用场景，如'汇报和方案制作'、'个人知识管理'"
+    },
+    "key_claims": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "type": "string" },
+      "description": "文章的核心主张或结论，每条不超过 50 字"
+    },
+    "summary": { "type": "string", "description": "全文摘要，不超过 120 字" }
+  }
+}

@@ -121,6 +121,7 @@ def read_article(path: Path, status: dict[str, dict[str, Any]]) -> dict[str, Any
         "publisher_id": clean(meta.get("publisher_id")),
         "raw_source_id": clean(meta.get("raw_source_id")),
         "source_url": clean(meta.get("source_url")),
+        "content_hash": clean(meta.get("content_hash")),
         "category": clean(meta.get("category")),
         "usage_tags": tags,
         "obsidian_tags": all_tags,
@@ -150,6 +151,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             publisher_id text,
             raw_source_id text,
             source_url text,
+            content_hash text,
             category text,
             usage_tags_json text,
             obsidian_tags_json text,
@@ -192,6 +194,7 @@ def insert_articles(conn: sqlite3.Connection, articles: list[dict[str, Any]]) ->
                 item["publisher_id"],
                 item["raw_source_id"],
                 item["source_url"],
+                item["content_hash"],
                 item["category"],
                 json.dumps(item["usage_tags"], ensure_ascii=False),
                 json.dumps(item["obsidian_tags"], ensure_ascii=False),
@@ -218,10 +221,10 @@ def insert_articles(conn: sqlite3.Connection, articles: list[dict[str, Any]]) ->
         """
         insert into articles (
             favorite_id, title, path, created, collected_at, published_at, author,
-            publisher, publisher_id, raw_source_id, source_url, category,
+            publisher, publisher_id, raw_source_id, source_url, content_hash, category,
             usage_tags_json, obsidian_tags_json, status, reason, body_chars,
             summary, content
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         rows,
     )

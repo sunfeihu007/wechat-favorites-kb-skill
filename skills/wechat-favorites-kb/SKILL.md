@@ -2,7 +2,7 @@
 name: wechat-favorites-kb
 description: 查询和维护本地已整理的微信收藏知识库。用户说“查我的微信收藏知识库”“查我的收藏知识库”“微信收藏夹查询技能”“微信收藏知识库”“收藏知识库”“PPT 制作”“Graphify”“LLM Wiki”“Obsidian 图片不显示”“微信图片本地化”时使用；也用于刷新同步、重编译、图片本地化、夜间任务排查、按作者/日期/分类/标签检索。
 metadata:
-  version: 1.7.0
+  version: 1.8.0
   platforms: [macos]
   hermes:
     tags: [wechat, favorites, local-kb, graphify, obsidian]
@@ -119,7 +119,20 @@ scripts/wxfav image-backfill --all --workers 4
 - `refine_llmwiki_answers.py` 的 BLUEPRINTS 是硬编码，新问题靠全文搜索 + LLM 现场生成。
 - 检索层是 SQLite LIKE + 中文 n-gram 分词，没有 embedding 相似度。
 
-已知瓶颈和优化路径（LLM 提取、向量检索、动态精炼、GraphRAG）详见 `references/kb-compilation-architecture.md`。
+LLM 提取层已经接入为可选增强：`scripts/wxfav extract-llm` 产出 `metadata/llm_extraction/fav-*.json`，`scripts/wxfav build-entity-registry` 产出 `metadata/entity_registry.json`，`compile-kb` 会优先读取 hash 匹配的 LLM 缓存，缺失时自动回退关键词规则。试点和验收流程见 `references/llm-extraction-layer.md`。已知瓶颈和优化路径（LLM 提取、向量检索、动态精炼、GraphRAG）详见 `references/kb-compilation-architecture.md`。
+
+## LLM 提取试点
+
+当用户要求推进 LLM 提取层、开放词表实体抽取、提升工具/方法发现能力时，先确认 `KB_LLM_BASE_URL`、`KB_LLM_API_KEY`、`KB_LLM_MODEL` 已配置。然后使用：
+
+```bash
+cd "${WECHAT_FAVORITES_KB_ROOT:-__WECHAT_FAVORITES_KB_ROOT__}"
+scripts/wxfav extract-llm --filter "ppt 幻灯片 演示 slides" --limit 100 --workers 3
+scripts/wxfav build-entity-registry
+scripts/wxfav compile-kb --full
+```
+
+抽检 `metadata/llm_extraction/fav-*.json` 和 `obsidian/LLM Wiki/Tools/`、`obsidian/LLM Wiki/Methods/` 中新增的“各文用法”“独特做法”。没有模型环境变量时，不要强行跑抽取；先完成脚本、schema、编译集成与无缓存回退验证。
 
 ## 同步和重编译
 
@@ -135,7 +148,14 @@ scripts/wxfav index
 scripts/wxfav compile-kb --full
 ```
 
-夜间任务由 Hermes cron 调用 `scripts/wxfav-nightly.sh`。该脚本会刷新收藏、抓取 Markdown、本地化图片、重建 SQLite、重编译 LLM Wiki 和 Graphify fulltext。
+如果已配置 `KB_LLM_BASE_URL`、`KB_LLM_API_KEY`、`KB_LLM_MODEL`，可在 `compile-kb --full` 前插入：
+
+```bash
+scripts/wxfav extract-llm --recent-days 14 --workers 3
+scripts/wxfav build-entity-registry
+```
+
+夜间任务由 Hermes cron 调用 `scripts/wxfav-nightly.sh`。该脚本会刷新收藏、抓取 Markdown、本地化图片、重建 SQLite、重编译 LLM Wiki 和 Graphify fulltext。LLM 提取默认关闭；配置好模型环境变量后设置 `WXFAV_EXTRACT_LLM=1` 启用夜间增量提取。
 
 ## 单篇收藏详情与原始链接
 
@@ -157,6 +177,7 @@ raw_articles/YYYY/YYYY-MM-DD fav-<id> <title>.md
 - `decrypted_db_stats`：当前收藏总数、max_id、latest_time
 - `fetch_wechat_fulltext.py` 输出：本次新增/尝试/成功/失败数
 - `backfill_article_images.py` 输出：本次图片下载、复用、改写和失败数
+- `llm_extract_articles.py` 输出：本次 LLM 提取 ok/cached/failed 数；仅在 `WXFAV_EXTRACT_LLM=1` 时出现
 - `build_fulltext_search_index.py` 输出：总文章数、分类分布
 - `=== wxfav nightly done ===`：执行结束时间
 
@@ -168,7 +189,7 @@ grep "wxfav nightly" logs/wxfav-nightly.log
 
 如果 Hermes cron 显示 `Script timed out after 120s`，通常是本轮新收藏多、抓取/图片补抓/编译超过 no-agent 脚本超时。处理顺序：
 
-1. 手动在项目目录运行 `scripts/wxfav refresh-source --decrypt-current && scripts/wxfav sync --recent-days 14 --workers 4 && scripts/wxfav image-backfill --recent-days 14 --workers 4 && scripts/wxfav index && scripts/wxfav compile-kb --full`，terminal timeout 设 600 秒。
+1. 手动在项目目录运行 `scripts/wxfav refresh-source --decrypt-current && scripts/wxfav sync --recent-days 14 --workers 4 && scripts/wxfav image-backfill --recent-days 14 --workers 4 && scripts/wxfav index && scripts/wxfav compile-kb --full`，terminal timeout 设 600 秒。若已启用 LLM 提取，把 `scripts/wxfav extract-llm --recent-days 14 --workers 3 && scripts/wxfav build-entity-registry` 插入 `compile-kb` 前。
 2. 再用 `cronjob action='run'` 触发正式任务验证 wrapper/cron workdir 是否正常。
 3. 核对 `hermes cron list` 的 Last run 和 `logs/wxfav-nightly.log` 中最新一段是否出现 `done`。
 

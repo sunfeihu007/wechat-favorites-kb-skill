@@ -132,3 +132,5 @@ openclaw cron add \
 建议只启用一个夜间同步任务，避免两个调度器同时写入同一批产物。
 
 夜间脚本默认会在正文同步后执行 `scripts/wxfav image-backfill --recent-days "$RECENT_DAYS"`，随后运行 `scripts/wxfav index` 和 `scripts/wxfav compile-kb --full`。临时关闭图片本地化可设置 `WXFAV_BACKFILL_IMAGES=0`。
+
+配置 `KB_LLM_BASE_URL`、`KB_LLM_API_KEY`、`KB_LLM_MODEL` 后，可设置 `WXFAV_EXTRACT_LLM=1`，夜间任务会运行 `scripts/wxfav extract-llm --recent-days "$RECENT_DAYS"`、`scripts/wxfav build-entity-registry`，再全量重编译 LLM Wiki 和 Graphify。

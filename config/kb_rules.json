@@ -1,0 +1,586 @@
+{
+  "version": 1,
+  "description": "微信收藏 LLM Wiki / Graphify 编译层规则配置",
+  "community_labels": {
+    "0": "知识库与图谱",
+    "1": "Agent 工程",
+    "2": "模型与多模态",
+    "3": "使用技巧",
+    "4": "PPT 与视觉表达",
+    "5": "AI 新闻与趋势",
+    "6": "企业级架构",
+    "7": "数据分析与问数",
+    "8": "自动化与工具链",
+    "9": "产品商业与案例"
+  },
+  "category_to_community": {
+    "知识库、知识图谱类": 0,
+    "Agent 开发应用类": 1,
+    "模型类": 2,
+    "使用技巧分享类": 3,
+    "PPT 制作": 4,
+    "AI 新闻": 5,
+    "企业级架构": 6,
+    "数据分析、问数类": 7,
+    "自动化、工具链类": 8,
+    "产品商业、案例类": 9
+  },
+  "matching": {
+    "min_scores": {
+      "topic": 1,
+      "method": 1,
+      "tool": 1,
+      "scenario": 2,
+      "question": 2
+    },
+    "limits": {
+      "topic": 4,
+      "method": 4,
+      "tool": 6,
+      "scenario": 3,
+      "question": 3
+    }
+  },
+  "co_occurrence_threshold": 3,
+  "rules": [
+    {
+      "name": "LLM Wiki",
+      "keywords": ["llm wiki", "llm_wiki", "karpathy", "知识库", "第二大脑"],
+      "description": "把原始资料编译成可被 LLM 高效读取的个人知识系统。",
+      "community": 0,
+      "kind": "topic"
+    },
+    {
+      "name": "知识图谱",
+      "keywords": ["知识图谱", "graphify", "graphrag", "ontology", "本体", "图谱"],
+      "description": "用实体和关系组织知识，服务发现、推理和导航。",
+      "community": 0,
+      "kind": "topic"
+    },
+    {
+      "name": "RAG 与检索",
+      "keywords": ["rag", "检索", "向量", "embedding", "rerank", "召回", "chunk"],
+      "description": "围绕召回、排序、引用和知识库问答的检索增强生成。",
+      "community": 0,
+      "kind": "topic"
+    },
+    {
+      "name": "Agent 开发",
+      "keywords": ["agent", "智能体", "tool use", "function call", "工具调用", "agent loop"],
+      "description": "智能体工程、工具调用、执行循环和任务编排。",
+      "community": 1,
+      "kind": "topic"
+    },
+    {
+      "name": "多 Agent 协作",
+      "keywords": ["多智能体", "multi-agent", "swarm", "handoff", "orchestrator", "subagent"],
+      "description": "多个 Agent 的分工、交接、协作拓扑和治理。",
+      "community": 1,
+      "kind": "topic"
+    },
+    {
+      "name": "MCP 与协议",
+      "keywords": ["mcp", "model context protocol", "a2a", "协议", "adapter"],
+      "description": "Agent 与外部工具、服务、其他 Agent 的连接协议。",
+      "community": 1,
+      "kind": "topic"
+    },
+    {
+      "name": "AI Coding",
+      "keywords": ["claude code", "codex", "cursor", "copilot", "opencode", "openclaw", "coding", "代码"],
+      "description": "AI 辅助软件开发、规范驱动、代码生成和调试。",
+      "community": 1,
+      "kind": "topic"
+    },
+    {
+      "name": "模型能力与评测",
+      "keywords": ["模型", "benchmark", "评测", "推理", "token", "上下文", "能力"],
+      "description": "大模型能力、成本、上下文、推理和评测。",
+      "community": 2,
+      "kind": "topic"
+    },
+    {
+      "name": "多模态生成",
+      "keywords": ["多模态", "图像生成", "生图", "视频生成", "语音", "image", "sora"],
+      "description": "图像、视频、语音等多模态生成和应用。",
+      "community": 2,
+      "kind": "topic"
+    },
+    {
+      "name": "PPT 制作",
+      "keywords": ["ppt", "powerpoint", "pptx", "slide", "slides", "幻灯片", "演示", "汇报"],
+      "description": "PPT、汇报、幻灯片和视觉表达工作流。",
+      "community": 4,
+      "kind": "topic"
+    },
+    {
+      "name": "HTML 幻灯片",
+      "keywords": ["html", "html-ppt", "frontend-slides", "可编辑", "单文件", "浏览器"],
+      "description": "用 HTML/CSS/JS 生成或交付可编辑演示文稿。",
+      "community": 4,
+      "kind": "topic"
+    },
+    {
+      "name": "AI 绘图与图解",
+      "keywords": ["draw.io", "mermaid", "excalidraw", "流程图", "架构图", "绘图", "图解"],
+      "description": "流程图、架构图、信息图和图解生成。",
+      "community": 4,
+      "kind": "topic"
+    },
+    {
+      "name": "企业级架构",
+      "keywords": ["企业级", "架构", "治理", "权限", "审计", "合规", "生产环境", "私有化"],
+      "description": "企业环境中的平台、治理、安全和落地架构。",
+      "community": 6,
+      "kind": "topic"
+    },
+    {
+      "name": "智能客服",
+      "keywords": ["客服", "客户服务", "工单", "会话", "知识库客服"],
+      "description": "客服 Agent、服务流程和长期记忆。",
+      "community": 6,
+      "kind": "topic"
+    },
+    {
+      "name": "数据分析与问数",
+      "keywords": ["问数", "text2sql", "sql", "bi", "语义层", "指标", "数仓", "报表"],
+      "description": "语义层、指标体系、Text2SQL 和数据产品。",
+      "community": 7,
+      "kind": "topic"
+    },
+    {
+      "name": "自动化工作流",
+      "keywords": ["自动化", "workflow", "工作流", "n8n", "zapier", "飞书", "钉钉", "企业微信"],
+      "description": "跨工具自动化、办公流程和 Agent 工具链。",
+      "community": 8,
+      "kind": "topic"
+    },
+    {
+      "name": "产品与商业案例",
+      "keywords": ["产品", "商业", "创业", "增长", "变现", "案例", "用户"],
+      "description": "产品判断、商业模式、增长和落地案例。",
+      "community": 9,
+      "kind": "topic"
+    },
+    {
+      "name": "全文抓取后结构化编译",
+      "keywords": ["全文", "markdown", "知识库", "结构化", "编译", "索引"],
+      "description": "先保留原文，再抽取主题、方法、工具和引用。",
+      "community": 0,
+      "kind": "method"
+    },
+    {
+      "name": "RAG 检索问答",
+      "keywords": ["rag", "检索", "引用", "召回", "rerank", "embedding"],
+      "description": "用检索结果作为上下文回答，并保留来源引用。",
+      "community": 0,
+      "kind": "method"
+    },
+    {
+      "name": "知识图谱导航",
+      "keywords": ["graphify", "知识图谱", "graph", "节点", "关系", "community"],
+      "description": "把概念、工具、方法和文章连成可导航图谱。",
+      "community": 0,
+      "kind": "method"
+    },
+    {
+      "name": "HTML 可编辑 PPT",
+      "keywords": ["html", "可编辑", "幻灯片", "frontend-slides", "html-ppt", "单文件"],
+      "description": "生成浏览器可打开、可修改、可交付的 HTML 幻灯片。",
+      "community": 4,
+      "kind": "method"
+    },
+    {
+      "name": "图片转可编辑 PPT",
+      "keywords": ["图片", "ppt master", "drawingml", "可编辑", "pptx", "powerpoint"],
+      "description": "把 AI 生成图片或截图转成可编辑 PowerPoint 元素。",
+      "community": 4,
+      "kind": "method"
+    },
+    {
+      "name": "AI 生成流程图/架构图",
+      "keywords": ["draw.io", "mermaid", "excalidraw", "流程图", "架构图", "xml"],
+      "description": "让 AI 生成可编辑图形，再用专业画图工具微调。",
+      "community": 4,
+      "kind": "method"
+    },
+    {
+      "name": "Agent 工具调用",
+      "keywords": ["tool use", "function call", "工具调用", "mcp", "skills", "插件"],
+      "description": "把外部能力封装成工具，让 Agent 可执行任务。",
+      "community": 1,
+      "kind": "method"
+    },
+    {
+      "name": "多 Agent 分工协作",
+      "keywords": ["多智能体", "swarm", "handoff", "orchestrator", "subagent", "协作"],
+      "description": "通过调度、专家接力和交接包处理长任务。",
+      "community": 1,
+      "kind": "method"
+    },
+    {
+      "name": "AI Coding 规范驱动",
+      "keywords": ["codex", "claude code", "spec", "openspec", "测试", "重构", "代码"],
+      "description": "用规格、测试、增量修改和审查约束 AI 编程。",
+      "community": 1,
+      "kind": "method"
+    },
+    {
+      "name": "企业级 Agent 治理",
+      "keywords": ["企业级", "权限", "审计", "治理", "安全", "合规", "可观测"],
+      "description": "让 Agent 平台具备权限、安全、审计和生产运维能力。",
+      "community": 6,
+      "kind": "method"
+    },
+    {
+      "name": "语义层问数",
+      "keywords": ["语义层", "问数", "text2sql", "指标", "数仓", "bi"],
+      "description": "把数据模型和业务指标组织成可问答的语义层。",
+      "community": 7,
+      "kind": "method"
+    },
+    {
+      "name": "长文档阅读与转写",
+      "keywords": ["notebooklm", "长文档", "pdf", "阅读", "总结", "播客"],
+      "description": "用 AI 阅读、提炼和重组长文档资料。",
+      "community": 0,
+      "kind": "method"
+    },
+    {
+      "name": "Prompt 与上下文工程",
+      "keywords": ["prompt", "提示词", "context engineering", "上下文", "规则"],
+      "description": "通过提示词、上下文、规则文件提升输出稳定性。",
+      "community": 3,
+      "kind": "method"
+    },
+    {
+      "name": "本地/私有化部署",
+      "keywords": ["本地", "私有化", "部署", "离线", "docker", "内网"],
+      "description": "在本地或企业内网部署模型、工具和知识库。",
+      "community": 6,
+      "kind": "method"
+    },
+    {
+      "name": "汇报和方案制作",
+      "keywords": ["ppt", "汇报", "方案", "演示", "幻灯片", "路演"],
+      "description": "面向汇报、售前、方案和演示材料。",
+      "community": 4,
+      "kind": "scenario"
+    },
+    {
+      "name": "个人知识管理",
+      "keywords": ["obsidian", "知识库", "llm wiki", "第二大脑", "笔记"],
+      "description": "个人长期知识沉淀、复盘和检索。",
+      "community": 0,
+      "kind": "scenario"
+    },
+    {
+      "name": "企业平台建设",
+      "keywords": ["企业级", "平台", "治理", "权限", "审计", "生产"],
+      "description": "企业大模型平台、Agent 平台和治理体系。",
+      "community": 6,
+      "kind": "scenario"
+    },
+    {
+      "name": "AI 编程",
+      "keywords": ["codex", "claude code", "cursor", "代码", "编程", "开发"],
+      "description": "用 AI 辅助研发、测试、重构和交付。",
+      "community": 1,
+      "kind": "scenario"
+    },
+    {
+      "name": "数据分析和问数",
+      "keywords": ["问数", "数据分析", "bi", "sql", "指标", "报表"],
+      "description": "自然语言查数、报表、指标和分析。",
+      "community": 7,
+      "kind": "scenario"
+    },
+    {
+      "name": "内容创作",
+      "keywords": ["写作", "文章", "视频", "生图", "海报", "内容"],
+      "description": "写作、图片、视频和社媒内容生产。",
+      "community": 2,
+      "kind": "scenario"
+    },
+    {
+      "name": "自动化办公",
+      "keywords": ["自动化", "飞书", "钉钉", "企业微信", "workflow", "表格"],
+      "description": "日常办公、消息、表格、会议和流程自动化。",
+      "community": 8,
+      "kind": "scenario"
+    },
+    {
+      "name": "产品商业判断",
+      "keywords": ["产品", "商业", "创业", "增长", "用户", "市场"],
+      "description": "产品分析、商业判断和市场案例。",
+      "community": 9,
+      "kind": "scenario"
+    },
+    {
+      "name": "模型选型和趋势跟踪",
+      "keywords": ["模型", "评测", "benchmark", "发布", "更新", "趋势"],
+      "description": "跟踪模型、工具、行业趋势和选型。",
+      "community": 5,
+      "kind": "scenario"
+    },
+    {
+      "name": "用画图或生成图片制作 PPT 有哪些方法？",
+      "keywords": ["画图", "生图", "图片", "ppt", "流程图", "架构图", "draw.io", "mermaid"],
+      "description": "汇总图片、图解、流程图到 PPT 的方法。",
+      "community": 4,
+      "kind": "question"
+    },
+    {
+      "name": "基于 HTML 的可编辑 PPT 有哪些方案？",
+      "keywords": ["html", "可编辑", "ppt", "幻灯片", "frontend-slides", "html-ppt"],
+      "description": "查找 HTML 幻灯片和可编辑演示方案。",
+      "community": 4,
+      "kind": "question"
+    },
+    {
+      "name": "企业级 Agent 平台需要哪些架构能力？",
+      "keywords": ["企业级", "agent", "平台", "治理", "权限", "审计"],
+      "description": "整理企业 Agent 平台建设能力清单。",
+      "community": 6,
+      "kind": "question"
+    },
+    {
+      "name": "个人知识库如何让 Agent 高效检索？",
+      "keywords": ["知识库", "agent", "检索", "llm wiki", "obsidian", "rag"],
+      "description": "整理个人知识库和 Agent 检索协同方式。",
+      "community": 0,
+      "kind": "question"
+    },
+    {
+      "name": "多 Agent 协作有哪些模式？",
+      "keywords": ["多智能体", "multi-agent", "handoff", "swarm", "orchestrator"],
+      "description": "整理多 Agent 协作、交接和失败模式。",
+      "community": 1,
+      "kind": "question"
+    },
+    {
+      "name": "AI Coding 工作流怎么落地？",
+      "keywords": ["codex", "claude code", "cursor", "代码", "spec", "测试"],
+      "description": "整理 AI 编程工具、规范和实践。",
+      "community": 1,
+      "kind": "question"
+    },
+    {
+      "name": "RAG、知识图谱和 LLM Wiki 怎么选？",
+      "keywords": ["rag", "知识图谱", "llm wiki", "graphify", "graphrag"],
+      "description": "比较几类知识库技术路线。",
+      "community": 0,
+      "kind": "question"
+    },
+    {
+      "name": "语义层和问数系统如何建设？",
+      "keywords": ["问数", "语义层", "text2sql", "指标", "数仓"],
+      "description": "整理自然语言问数和数据底座建设方法。",
+      "community": 7,
+      "kind": "question"
+    },
+    {
+      "name": "Claude Code",
+      "keywords": ["claude code"],
+      "description": "AI 编程和自动化执行工具。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "Codex",
+      "keywords": ["codex"],
+      "description": "OpenAI 编程代理和代码执行工具。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "OpenClaw",
+      "keywords": ["openclaw"],
+      "description": "本地 Agent/多渠道工具。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "Hermes",
+      "keywords": ["hermes"],
+      "description": "本地 Agent/自动化调度工具。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "Obsidian",
+      "keywords": ["obsidian"],
+      "description": "本地 Markdown 知识库。",
+      "community": 0,
+      "kind": "tool"
+    },
+    {
+      "name": "LLM Wiki",
+      "keywords": ["llm wiki", "llm_wiki"],
+      "description": "面向 LLM 的 Wiki 式知识库思想和工具。",
+      "community": 0,
+      "kind": "tool"
+    },
+    {
+      "name": "Graphify",
+      "keywords": ["graphify"],
+      "description": "知识图谱生成和可视化工具。",
+      "community": 0,
+      "kind": "tool"
+    },
+    {
+      "name": "NotebookLM",
+      "keywords": ["notebooklm"],
+      "description": "长文档阅读和资料重组工具。",
+      "community": 0,
+      "kind": "tool"
+    },
+    {
+      "name": "PPT Master",
+      "keywords": ["ppt master", "ppt-master"],
+      "description": "把 AI PPT 图片转成可编辑 PPT 的工具。",
+      "community": 4,
+      "kind": "tool"
+    },
+    {
+      "name": "frontend-slides-editable",
+      "keywords": ["frontend-slides-editable"],
+      "description": "可编辑 HTML 幻灯片 Skill/项目。",
+      "community": 4,
+      "kind": "tool"
+    },
+    {
+      "name": "frontend-slides",
+      "keywords": ["frontend-slides"],
+      "description": "HTML 幻灯片生成 Skill。",
+      "community": 4,
+      "kind": "tool"
+    },
+    {
+      "name": "draw.io",
+      "keywords": ["draw.io", "drawio"],
+      "description": "可编辑流程图和架构图工具。",
+      "community": 4,
+      "kind": "tool"
+    },
+    {
+      "name": "Mermaid",
+      "keywords": ["mermaid"],
+      "description": "文本生成流程图和图表工具。",
+      "community": 4,
+      "kind": "tool"
+    },
+    {
+      "name": "Excalidraw",
+      "keywords": ["excalidraw"],
+      "description": "手绘风图解工具。",
+      "community": 4,
+      "kind": "tool"
+    },
+    {
+      "name": "MCP",
+      "keywords": ["mcp", "model context protocol"],
+      "description": "模型上下文协议。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "A2A",
+      "keywords": ["a2a", "agent2agent"],
+      "description": "Agent 间通信协议。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "LangGraph",
+      "keywords": ["langgraph"],
+      "description": "Agent 工作流编排框架。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "LlamaIndex",
+      "keywords": ["llamaindex", "llama index"],
+      "description": "知识库和 RAG 框架。",
+      "community": 0,
+      "kind": "tool"
+    },
+    {
+      "name": "Qdrant",
+      "keywords": ["qdrant"],
+      "description": "向量数据库。",
+      "community": 0,
+      "kind": "tool"
+    },
+    {
+      "name": "Milvus",
+      "keywords": ["milvus"],
+      "description": "向量数据库。",
+      "community": 0,
+      "kind": "tool"
+    },
+    {
+      "name": "Dify",
+      "keywords": ["dify"],
+      "description": "LLM 应用开发平台。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "Coze",
+      "keywords": ["coze", "扣子"],
+      "description": "智能体和应用搭建平台。",
+      "community": 1,
+      "kind": "tool"
+    },
+    {
+      "name": "Gemini",
+      "keywords": ["gemini"],
+      "description": "Google 大模型。",
+      "community": 2,
+      "kind": "tool"
+    },
+    {
+      "name": "DeepSeek",
+      "keywords": ["deepseek"],
+      "description": "大模型和 AI 编程相关工具。",
+      "community": 2,
+      "kind": "tool"
+    },
+    {
+      "name": "Qwen",
+      "keywords": ["qwen", "通义千问", "千问"],
+      "description": "阿里通义千问模型。",
+      "community": 2,
+      "kind": "tool"
+    },
+    {
+      "name": "Kimi",
+      "keywords": ["kimi"],
+      "description": "月之暗面模型和长上下文工具。",
+      "community": 2,
+      "kind": "tool"
+    },
+    {
+      "name": "豆包",
+      "keywords": ["豆包"],
+      "description": "字节 AI 助手和模型。",
+      "community": 2,
+      "kind": "tool"
+    },
+    {
+      "name": "OpenAI",
+      "keywords": ["openai", "gpt"],
+      "description": "OpenAI 模型和工具。",
+      "community": 2,
+      "kind": "tool"
+    },
+    {
+      "name": "Anthropic",
+      "keywords": ["anthropic", "claude"],
+      "description": "Anthropic Claude 模型和工具。",
+      "community": 2,
+      "kind": "tool"
+    }
+  ]
+}

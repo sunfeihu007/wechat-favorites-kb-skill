@@ -8,16 +8,18 @@
 raw_articles/  (微信收藏原文 Markdown)
     ↓ load_articles() — 读 SQLite metadata/fulltext_search.sqlite
 Source Cards (每篇文章的结构化 JSONL 卡片)
-    ↓ matches_for_article() — 关键词匹配 rules.json
+    ↓ matches_for_article() — 优先读取 LLM extraction cache，缺失时回退 rules.json
 LLM Wiki 概念页 (Topics/Methods/Tools/Scenarios/Questions)
     ↓ write_concept_pages()
 Graphify 图谱 (graph.json + graph.html + Wiki + Canvas)
     ↓ build_graph() + write_graph_outputs()
 ```
 
-## Schema 的本质：人工关键词规则
+## Schema 的本质：LLM 缓存 + 人工关键词兜底
 
-`config/kb_rules.json` 包含 77 条硬编码规则：
+`metadata/llm_extraction/fav-*.json` 是开放词表提取缓存，包含 topics、tools、methods、scenarios、key_claims、summary。`metadata/entity_registry.json` 负责把 aliases 归并到规范名。
+
+`config/kb_rules.json` 保留 77 条人工规则：
 
 | Kind | 数量 | min_score | limit/篇 |
 |---|---|---|---|
@@ -27,7 +29,7 @@ Graphify 图谱 (graph.json + graph.html + Wiki + Canvas)
 | scenario | 9 | 2 | 3 |
 | question | 8 | 2 | 3 |
 
-每条规则 = `name + keywords[] + community`。提取逻辑 (`matches_for_article`):
+每条规则 = `name + keywords[] + community`。兜底提取逻辑：
 
 ```python
 for rule in ALL_RULES:
@@ -36,7 +38,7 @@ for rule in ALL_RULES:
         matched[rule.kind].append(rule.name)
 ```
 
-**当前提取逻辑是纯字符串包含匹配，未调用 LLM。** 文章文本由 title + summary + content 拼接。
+编译流程先检查单篇 LLM cache 的 `content_hash` 是否匹配当前文章。匹配则使用 LLM 提取的 topic/method/tool/scenario，同时保留关键词规则里的 question 匹配；不匹配或缺失则走上述关键词兜底。文章文本由 title + summary + content 拼接。
 
 ## 图谱构建
 
@@ -77,11 +79,14 @@ SQLite LIKE + 关键词。"制作 PPT 有多少种方法" 和 "PPT 生成方案"
 
 ## 优化路径（按投入产出比排序）
 
-### 优化 1: LLM 提取替代关键词匹配（最高 ROI）
-改 `matches_for_article()` → 调 LLM 提取 topics/methods/tools/scenarios，输出 JSON。
-- 能发现新工具、新方法
-- 4000 篇文章成本很低（用 GLM/doubao 批量跑）
-- 增量编译时只需处理新文章
+### 优化 1: LLM 提取替代关键词匹配（已接入基础版）
+已新增 `scripts/wxfav extract-llm`、`scripts/wxfav build-entity-registry`、`config/extraction_schema.json`。编译阶段会读取 LLM cache；缺失时自动回退关键词规则。
+
+下一步重点：
+
+- 跑 100 篇 PPT 试点并抽检工具/方法准确率。
+- 根据误报调整 `llm_extract_articles.py` 里的 `SYSTEM_PROMPT`。
+- 全量运行后再评估是否需要 LLM 批量确认 aliases。
 
 ### 优化 2: 向量检索层
 在 `kb_agent_context.py` 加 embedding 相似度检索。

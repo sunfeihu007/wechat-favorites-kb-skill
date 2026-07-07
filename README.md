@@ -72,6 +72,19 @@ scripts/wxfav compile-kb --full
 
 图片会保存到每篇文章同目录的 `assets/fav-<收藏ID>/`，`metadata/image_backfill_report.json` 记录失败明细。图片回填改写的是 Markdown 文件，回填后先运行 `scripts/wxfav index`，再运行 `scripts/wxfav compile-kb --full`，才能让检索库、LLM Wiki 和 Graphify 使用本地图片路径。需要回滚时单独执行 `scripts/wxfav image-backfill --restore --all`。
 
+LLM 提取层（可选增强）：
+
+```bash
+export KB_LLM_BASE_URL="https://your-openai-compatible-endpoint/v1"
+export KB_LLM_API_KEY="..."
+export KB_LLM_MODEL="..."
+scripts/wxfav extract-llm --filter "ppt 幻灯片 演示 slides" --limit 100 --workers 3
+scripts/wxfav build-entity-registry
+scripts/wxfav compile-kb --full
+```
+
+提取结果缓存到 `metadata/llm_extraction/fav-*.json`，同一文章按 `content_hash` 复用。编译时有可用缓存就使用开放词表的 LLM 结果；没有缓存或 hash 不匹配时自动回退到 `config/kb_rules.json` 的关键词规则。
+
 ## 安装到 Hermes 和 OpenClaw
 
 ```bash
@@ -121,7 +134,7 @@ hermes cron create "0 2 * * *" \
   --workdir "$(pwd)"
 ```
 
-`scripts/wxfav-nightly.sh` 默认会在同步正文之后执行最近文章的图片本地化，再重编译知识库。临时关闭可设置 `WXFAV_BACKFILL_IMAGES=0`。
+`scripts/wxfav-nightly.sh` 默认会在同步正文之后执行最近文章的图片本地化，再重编译知识库。临时关闭可设置 `WXFAV_BACKFILL_IMAGES=0`。配置好模型环境变量后，可设置 `WXFAV_EXTRACT_LLM=1` 让夜间任务增量运行 LLM 提取。
 
 macOS LaunchAgent：
 

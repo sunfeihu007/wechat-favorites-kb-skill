@@ -36,6 +36,12 @@ DEFAULT_COMPILED = ROOT / "compiled"
 DEFAULT_VAULT = ROOT / "obsidian"
 DEFAULT_GRAPH_OUT = ROOT / "obsidian" / "graphify-out-fulltext"
 DEFAULT_GRAPHIFY_DIR = ROOT / "obsidian" / "Graphify-Fulltext"
+DEFAULT_RULES = ROOT / "config" / "kb_rules.json"
+DEFAULT_LLM_EXTRACTION = ROOT / "metadata" / "llm_extraction"
+DEFAULT_ENTITY_REGISTRY = ROOT / "metadata" / "entity_registry.json"
+
+PIPELINE_VERSION = "llm-extraction-v1"
+ROLE_SCORES = {"core": 3, "secondary": 2, "mentioned": 1}
 
 
 @dataclass(frozen=True)
@@ -47,120 +53,146 @@ class Rule:
     kind: str
 
 
-COMMUNITY_LABELS = {
-    0: "知识库与图谱",
-    1: "Agent 工程",
-    2: "模型与多模态",
-    3: "使用技巧",
-    4: "PPT 与视觉表达",
-    5: "AI 新闻与趋势",
-    6: "企业级架构",
-    7: "数据分析与问数",
-    8: "自动化与工具链",
-    9: "产品商业与案例",
-}
+# ---------------------------------------------------------------------------
+# Global state populated by load_rules()
+# ---------------------------------------------------------------------------
+COMMUNITY_LABELS: dict[int, str] = {}
+CATEGORY_TO_COMMUNITY: dict[str, int] = {}
+MATCHING_MIN_SCORES: dict[str, int] = {}
+MATCHING_LIMITS: dict[str, int] = {}
+CO_OCCURRENCE_THRESHOLD: int = 3
+ALL_RULES: list[Rule] = []
+ENTITY_ALIASES: dict[str, dict[str, str]] = {}
 
 
-TOPIC_RULES = [
-    Rule("LLM Wiki", ("llm wiki", "llm_wiki", "karpathy", "知识库", "第二大脑"), "把原始资料编译成可被 LLM 高效读取的个人知识系统。", 0, "topic"),
-    Rule("知识图谱", ("知识图谱", "graphify", "graphrag", "ontology", "本体", "图谱"), "用实体和关系组织知识，服务发现、推理和导航。", 0, "topic"),
-    Rule("RAG 与检索", ("rag", "检索", "向量", "embedding", "rerank", "召回", "chunk"), "围绕召回、排序、引用和知识库问答的检索增强生成。", 0, "topic"),
-    Rule("Agent 开发", ("agent", "智能体", "tool use", "function call", "工具调用", "agent loop"), "智能体工程、工具调用、执行循环和任务编排。", 1, "topic"),
-    Rule("多 Agent 协作", ("多智能体", "multi-agent", "swarm", "handoff", "orchestrator", "subagent"), "多个 Agent 的分工、交接、协作拓扑和治理。", 1, "topic"),
-    Rule("MCP 与协议", ("mcp", "model context protocol", "a2a", "协议", "adapter"), "Agent 与外部工具、服务、其他 Agent 的连接协议。", 1, "topic"),
-    Rule("AI Coding", ("claude code", "codex", "cursor", "copilot", "opencode", "openclaw", "coding", "代码"), "AI 辅助软件开发、规范驱动、代码生成和调试。", 1, "topic"),
-    Rule("模型能力与评测", ("模型", "benchmark", "评测", "推理", "token", "上下文", "能力"), "大模型能力、成本、上下文、推理和评测。", 2, "topic"),
-    Rule("多模态生成", ("多模态", "图像生成", "生图", "视频生成", "语音", "image", "sora"), "图像、视频、语音等多模态生成和应用。", 2, "topic"),
-    Rule("PPT 制作", ("ppt", "powerpoint", "pptx", "slide", "slides", "幻灯片", "演示", "汇报"), "PPT、汇报、幻灯片和视觉表达工作流。", 4, "topic"),
-    Rule("HTML 幻灯片", ("html", "html-ppt", "frontend-slides", "可编辑", "单文件", "浏览器"), "用 HTML/CSS/JS 生成或交付可编辑演示文稿。", 4, "topic"),
-    Rule("AI 绘图与图解", ("draw.io", "mermaid", "excalidraw", "流程图", "架构图", "绘图", "图解"), "流程图、架构图、信息图和图解生成。", 4, "topic"),
-    Rule("企业级架构", ("企业级", "架构", "治理", "权限", "审计", "合规", "生产环境", "私有化"), "企业环境中的平台、治理、安全和落地架构。", 6, "topic"),
-    Rule("智能客服", ("客服", "客户服务", "工单", "会话", "知识库客服"), "客服 Agent、服务流程和长期记忆。", 6, "topic"),
-    Rule("数据分析与问数", ("问数", "text2sql", "sql", "bi", "语义层", "指标", "数仓", "报表"), "语义层、指标体系、Text2SQL 和数据产品。", 7, "topic"),
-    Rule("自动化工作流", ("自动化", "workflow", "工作流", "n8n", "zapier", "飞书", "钉钉", "企业微信"), "跨工具自动化、办公流程和 Agent 工具链。", 8, "topic"),
-    Rule("产品与商业案例", ("产品", "商业", "创业", "增长", "变现", "案例", "用户"), "产品判断、商业模式、增长和落地案例。", 9, "topic"),
-]
+def load_rules(config_path: Path) -> None:
+    """Load rules from JSON config file into global state."""
+    global COMMUNITY_LABELS, CATEGORY_TO_COMMUNITY, MATCHING_MIN_SCORES
+    global MATCHING_LIMITS, CO_OCCURRENCE_THRESHOLD, ALL_RULES
+
+    raw = json.loads(config_path.read_text(encoding="utf-8"))
+
+    COMMUNITY_LABELS = {int(k): v for k, v in raw.get("community_labels", {}).items()}
+    CATEGORY_TO_COMMUNITY = raw.get("category_to_community", {})
+
+    matching = raw.get("matching", {})
+    MATCHING_MIN_SCORES = matching.get("min_scores", {"topic": 1, "method": 1, "tool": 1, "scenario": 2, "question": 2})
+    MATCHING_LIMITS = matching.get("limits", {"topic": 4, "method": 4, "tool": 6, "scenario": 3, "question": 3})
+
+    CO_OCCURRENCE_THRESHOLD = raw.get("co_occurrence_threshold", 3)
+
+    rules = []
+    for r in raw.get("rules", []):
+        rules.append(Rule(
+            name=r["name"],
+            keywords=tuple(r["keywords"]),
+            description=r.get("description", ""),
+            community=r["community"],
+            kind=r["kind"],
+        ))
+    ALL_RULES = rules
 
 
-METHOD_RULES = [
-    Rule("全文抓取后结构化编译", ("全文", "markdown", "知识库", "结构化", "编译", "索引"), "先保留原文，再抽取主题、方法、工具和引用。", 0, "method"),
-    Rule("RAG 检索问答", ("rag", "检索", "引用", "召回", "rerank", "embedding"), "用检索结果作为上下文回答，并保留来源引用。", 0, "method"),
-    Rule("知识图谱导航", ("graphify", "知识图谱", "graph", "节点", "关系", "community"), "把概念、工具、方法和文章连成可导航图谱。", 0, "method"),
-    Rule("HTML 可编辑 PPT", ("html", "可编辑", "幻灯片", "frontend-slides", "html-ppt", "单文件"), "生成浏览器可打开、可修改、可交付的 HTML 幻灯片。", 4, "method"),
-    Rule("图片转可编辑 PPT", ("图片", "ppt master", "drawingml", "可编辑", "pptx", "powerpoint"), "把 AI 生成图片或截图转成可编辑 PowerPoint 元素。", 4, "method"),
-    Rule("AI 生成流程图/架构图", ("draw.io", "mermaid", "excalidraw", "流程图", "架构图", "xml"), "让 AI 生成可编辑图形，再用专业画图工具微调。", 4, "method"),
-    Rule("Agent 工具调用", ("tool use", "function call", "工具调用", "mcp", "skills", "插件"), "把外部能力封装成工具，让 Agent 可执行任务。", 1, "method"),
-    Rule("多 Agent 分工协作", ("多智能体", "swarm", "handoff", "orchestrator", "subagent", "协作"), "通过调度、专家接力和交接包处理长任务。", 1, "method"),
-    Rule("AI Coding 规范驱动", ("codex", "claude code", "spec", "openspec", "测试", "重构", "代码"), "用规格、测试、增量修改和审查约束 AI 编程。", 1, "method"),
-    Rule("企业级 Agent 治理", ("企业级", "权限", "审计", "治理", "安全", "合规", "可观测"), "让 Agent 平台具备权限、安全、审计和生产运维能力。", 6, "method"),
-    Rule("语义层问数", ("语义层", "问数", "text2sql", "指标", "数仓", "bi"), "把数据模型和业务指标组织成可问答的语义层。", 7, "method"),
-    Rule("长文档阅读与转写", ("notebooklm", "长文档", "pdf", "阅读", "总结", "播客"), "用 AI 阅读、提炼和重组长文档资料。", 0, "method"),
-    Rule("Prompt 与上下文工程", ("prompt", "提示词", "context engineering", "上下文", "规则"), "通过提示词、上下文、规则文件提升输出稳定性。", 3, "method"),
-    Rule("本地/私有化部署", ("本地", "私有化", "部署", "离线", "docker", "内网"), "在本地或企业内网部署模型、工具和知识库。", 6, "method"),
-]
+def rules_hash() -> str:
+    """Return a stable hash of current rules for invalidation checks."""
+    payload = {
+        "pipeline_version": PIPELINE_VERSION,
+        "rules": [
+            {
+                "name": r.name,
+                "keywords": list(r.keywords),
+                "description": r.description,
+                "community": r.community,
+                "kind": r.kind,
+            }
+            for r in ALL_RULES
+        ],
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
-SCENARIO_RULES = [
-    Rule("汇报和方案制作", ("ppt", "汇报", "方案", "演示", "幻灯片", "路演"), "面向汇报、售前、方案和演示材料。", 4, "scenario"),
-    Rule("个人知识管理", ("obsidian", "知识库", "llm wiki", "第二大脑", "笔记"), "个人长期知识沉淀、复盘和检索。", 0, "scenario"),
-    Rule("企业平台建设", ("企业级", "平台", "治理", "权限", "审计", "生产"), "企业大模型平台、Agent 平台和治理体系。", 6, "scenario"),
-    Rule("AI 编程", ("codex", "claude code", "cursor", "代码", "编程", "开发"), "用 AI 辅助研发、测试、重构和交付。", 1, "scenario"),
-    Rule("数据分析和问数", ("问数", "数据分析", "bi", "sql", "指标", "报表"), "自然语言查数、报表、指标和分析。", 7, "scenario"),
-    Rule("内容创作", ("写作", "文章", "视频", "生图", "海报", "内容"), "写作、图片、视频和社媒内容生产。", 2, "scenario"),
-    Rule("自动化办公", ("自动化", "飞书", "钉钉", "企业微信", "workflow", "表格"), "日常办公、消息、表格、会议和流程自动化。", 8, "scenario"),
-    Rule("产品商业判断", ("产品", "商业", "创业", "增长", "用户", "市场"), "产品分析、商业判断和市场案例。", 9, "scenario"),
-    Rule("模型选型和趋势跟踪", ("模型", "评测", "benchmark", "发布", "更新", "趋势"), "跟踪模型、工具、行业趋势和选型。", 5, "scenario"),
-]
+# ---------------------------------------------------------------------------
+# Incremental helpers
+# ---------------------------------------------------------------------------
+def load_previous_cards(compiled: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any] | None]:
+    """Load previous source cards from sources.jsonl and manifest."""
+    cards_by_id: dict[str, dict[str, Any]] = {}
+    manifest: dict[str, Any] | None = None
+
+    jsonl_path = compiled / "sources.jsonl"
+    if jsonl_path.exists():
+        with jsonl_path.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    card = json.loads(line)
+                    cards_by_id[str(card["favorite_id"])] = card
+                except (json.JSONDecodeError, KeyError):
+                    continue
+
+    manifest_path = compiled / "incremental_manifest.json"
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            manifest = None
+
+    return cards_by_id, manifest
 
 
-QUESTION_RULES = [
-    Rule("用画图或生成图片制作 PPT 有哪些方法？", ("画图", "生图", "图片", "ppt", "流程图", "架构图", "draw.io", "mermaid"), "汇总图片、图解、流程图到 PPT 的方法。", 4, "question"),
-    Rule("基于 HTML 的可编辑 PPT 有哪些方案？", ("html", "可编辑", "ppt", "幻灯片", "frontend-slides", "html-ppt"), "查找 HTML 幻灯片和可编辑演示方案。", 4, "question"),
-    Rule("企业级 Agent 平台需要哪些架构能力？", ("企业级", "agent", "平台", "治理", "权限", "审计"), "整理企业 Agent 平台建设能力清单。", 6, "question"),
-    Rule("个人知识库如何让 Agent 高效检索？", ("知识库", "agent", "检索", "llm wiki", "obsidian", "rag"), "整理个人知识库和 Agent 检索协同方式。", 0, "question"),
-    Rule("多 Agent 协作有哪些模式？", ("多智能体", "multi-agent", "handoff", "swarm", "orchestrator"), "整理多 Agent 协作、交接和失败模式。", 1, "question"),
-    Rule("AI Coding 工作流怎么落地？", ("codex", "claude code", "cursor", "代码", "spec", "测试"), "整理 AI 编程工具、规范和实践。", 1, "question"),
-    Rule("RAG、知识图谱和 LLM Wiki 怎么选？", ("rag", "知识图谱", "llm wiki", "graphify", "graphrag"), "比较几类知识库技术路线。", 0, "question"),
-    Rule("语义层和问数系统如何建设？", ("问数", "语义层", "text2sql", "指标", "数仓"), "整理自然语言问数和数据底座建设方法。", 7, "question"),
-]
+def build_manifest(cards: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build incremental manifest from current cards."""
+    return {
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "rules_hash": rules_hash(),
+        "articles": {
+            str(card["favorite_id"]): {
+                "status": card["status"],
+                "body_chars": card["body_chars"],
+                "collected_at": card["collected_at"],
+                "content_hash": card.get("content_hash", ""),
+                "extraction_source": card.get("extraction_source", "keywords"),
+                "extraction_hash": card.get("extraction_hash", ""),
+            }
+            for card in cards
+        },
+    }
 
 
-TOOL_RULES = [
-    Rule("Claude Code", ("claude code",), "AI 编程和自动化执行工具。", 1, "tool"),
-    Rule("Codex", ("codex",), "OpenAI 编程代理和代码执行工具。", 1, "tool"),
-    Rule("OpenClaw", ("openclaw",), "本地 Agent/多渠道工具。", 1, "tool"),
-    Rule("Hermes", ("hermes",), "本地 Agent/自动化调度工具。", 1, "tool"),
-    Rule("Obsidian", ("obsidian",), "本地 Markdown 知识库。", 0, "tool"),
-    Rule("LLM Wiki", ("llm wiki", "llm_wiki"), "面向 LLM 的 Wiki 式知识库思想和工具。", 0, "tool"),
-    Rule("Graphify", ("graphify",), "知识图谱生成和可视化工具。", 0, "tool"),
-    Rule("NotebookLM", ("notebooklm",), "长文档阅读和资料重组工具。", 0, "tool"),
-    Rule("PPT Master", ("ppt master", "ppt-master"), "把 AI PPT 图片转成可编辑 PPT 的工具。", 4, "tool"),
-    Rule("frontend-slides-editable", ("frontend-slides-editable",), "可编辑 HTML 幻灯片 Skill/项目。", 4, "tool"),
-    Rule("frontend-slides", ("frontend-slides",), "HTML 幻灯片生成 Skill。", 4, "tool"),
-    Rule("draw.io", ("draw.io", "drawio"), "可编辑流程图和架构图工具。", 4, "tool"),
-    Rule("Mermaid", ("mermaid",), "文本生成流程图和图表工具。", 4, "tool"),
-    Rule("Excalidraw", ("excalidraw",), "手绘风图解工具。", 4, "tool"),
-    Rule("MCP", ("mcp", "model context protocol"), "模型上下文协议。", 1, "tool"),
-    Rule("A2A", ("a2a", "agent2agent"), "Agent 间通信协议。", 1, "tool"),
-    Rule("LangGraph", ("langgraph",), "Agent 工作流编排框架。", 1, "tool"),
-    Rule("LlamaIndex", ("llamaindex", "llama index"), "知识库和 RAG 框架。", 0, "tool"),
-    Rule("Qdrant", ("qdrant",), "向量数据库。", 0, "tool"),
-    Rule("Milvus", ("milvus",), "向量数据库。", 0, "tool"),
-    Rule("Dify", ("dify",), "LLM 应用开发平台。", 1, "tool"),
-    Rule("Coze", ("coze", "扣子"), "智能体和应用搭建平台。", 1, "tool"),
-    Rule("Gemini", ("gemini",), "Google 大模型。", 2, "tool"),
-    Rule("DeepSeek", ("deepseek",), "大模型和 AI 编程相关工具。", 2, "tool"),
-    Rule("Qwen", ("qwen", "通义千问", "千问"), "阿里通义千问模型。", 2, "tool"),
-    Rule("Kimi", ("kimi",), "月之暗面模型和长上下文工具。", 2, "tool"),
-    Rule("豆包", ("豆包",), "字节 AI 助手和模型。", 2, "tool"),
-    Rule("OpenAI", ("openai", "gpt"), "OpenAI 模型和工具。", 2, "tool"),
-    Rule("Anthropic", ("anthropic", "claude"), "Anthropic Claude 模型和工具。", 2, "tool"),
-]
+def needs_rebuild(article: dict[str, Any], manifest: dict[str, Any] | None) -> bool:
+    """Check if an article needs to be re-processed."""
+    if manifest is None:
+        return True
+
+    articles = manifest.get("articles", {})
+    fav_id = str(article["favorite_id"])
+
+    if fav_id not in articles:
+        return True  # New article
+
+    prev = articles[fav_id]
+    if prev.get("status") != article.get("status"):
+        return True
+    if prev.get("body_chars") != article.get("body_chars"):
+        return True
+    if prev.get("collected_at") != article.get("collected_at"):
+        return True
+    if prev.get("content_hash", "") != article.get("content_hash", ""):
+        return True
+    if prev.get("extraction_hash", "") != article.get("llm_extraction_hash", ""):
+        return True
+    expected_source = "llm" if isinstance(article.get("llm_extraction"), dict) else "keywords"
+    if prev.get("extraction_source", "keywords") != expected_source:
+        return True
+
+    return False
 
 
-ALL_RULES = TOPIC_RULES + METHOD_RULES + SCENARIO_RULES + QUESTION_RULES + TOOL_RULES
-
-
+# ---------------------------------------------------------------------------
+# Original helpers
+# ---------------------------------------------------------------------------
 def clean(value: Any, max_len: int | None = None) -> str:
     text = "" if value is None else str(value)
     text = html.unescape(text)
@@ -189,10 +221,12 @@ def wikilink(path: str | Path, label: str | None = None) -> str:
 def load_articles(db_path: Path) -> list[dict[str, Any]]:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
+    columns = {row["name"] for row in conn.execute("pragma table_info(articles)").fetchall()}
+    content_hash_expr = "content_hash" if "content_hash" in columns else "'' as content_hash"
     rows = conn.execute(
-        """
+        f"""
         select favorite_id, title, path, created, collected_at, published_at, author,
-               publisher, publisher_id, raw_source_id, source_url, category,
+               publisher, publisher_id, raw_source_id, source_url, {content_hash_expr}, category,
                usage_tags_json, status, reason, body_chars, summary, content
         from articles
         order by collected_at desc
@@ -211,28 +245,173 @@ def load_articles(db_path: Path) -> list[dict[str, Any]]:
     return articles
 
 
+def norm_entity_key(value: str) -> str:
+    text = clean(value).lower()
+    return re.sub(r"[\s_\-·・.。/\\|:：()（）【】\[\]{}<>《》\"'“”‘’]+", "", text)
+
+
+def load_entity_registry(path: Path) -> dict[str, dict[str, str]]:
+    aliases: dict[str, dict[str, str]] = defaultdict(dict)
+    if not path.exists():
+        return aliases
+    try:
+        registry = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return aliases
+    for plural in ["topics", "tools", "methods", "scenarios"]:
+        values = registry.get(plural, {})
+        if not isinstance(values, dict):
+            continue
+        for canonical, meta in values.items():
+            canonical = clean(canonical)
+            if not canonical:
+                continue
+            aliases[plural][norm_entity_key(canonical)] = canonical
+            if isinstance(meta, dict):
+                for alias in meta.get("aliases", []):
+                    alias = clean(alias)
+                    if alias:
+                        aliases[plural][norm_entity_key(alias)] = canonical
+    return aliases
+
+
+def canonical_name(kind: str, name: str) -> str:
+    plural = {"topic": "topics", "tool": "tools", "method": "methods", "scenario": "scenarios"}.get(kind, kind)
+    return ENTITY_ALIASES.get(plural, {}).get(norm_entity_key(name), clean(name))
+
+
+def community_from_hint(hint: str, fallback: int = 3) -> int:
+    hint = clean(hint)
+    for cid, label in COMMUNITY_LABELS.items():
+        if label == hint:
+            return cid
+    return fallback
+
+
+def load_llm_extraction(article: dict[str, Any], extraction_dir: Path) -> tuple[dict[str, Any] | None, str]:
+    fav_id = str(article["favorite_id"])
+    path = extraction_dir / f"fav-{fav_id}.json"
+    if not path.exists():
+        return None, ""
+    raw = path.read_bytes()
+    fingerprint = hashlib.sha256(raw).hexdigest()[:16]
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except json.JSONDecodeError:
+        return None, fingerprint
+    if not isinstance(data, dict):
+        return None, fingerprint
+    article_hash = clean(article.get("content_hash"))
+    extraction_hash = clean(data.get("content_hash"))
+    if article_hash and extraction_hash and article_hash != extraction_hash:
+        return None, fingerprint
+    return data, fingerprint
+
+
 def score_rule(text: str, rule: Rule) -> tuple[int, list[str]]:
     lower = text.lower()
     hits = [kw for kw in rule.keywords if kw.lower() in lower]
     return len(hits), hits
 
 
-def matches_for_article(article: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+def keyword_matches_for_article(article: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     text = article["text"]
     matched: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for rule in ALL_RULES:
         score, hits = score_rule(text, rule)
-        min_score = 1
-        if rule.kind in {"question", "scenario"}:
-            min_score = 2
+        min_score = MATCHING_MIN_SCORES.get(rule.kind, 1)
         if score < min_score:
             continue
         matched[rule.kind].append({"name": rule.name, "score": score, "hits": hits, "community": rule.community, "description": rule.description})
     for kind in matched:
         matched[kind].sort(key=lambda item: (-item["score"], item["name"]))
-        limit = {"topic": 4, "method": 4, "tool": 6, "scenario": 3, "question": 3}.get(kind, 4)
+        limit = MATCHING_LIMITS.get(kind, 4)
         matched[kind] = matched[kind][:limit]
     return matched
+
+
+def matches_from_extraction(article: dict[str, Any], extraction: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    matched: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    fallback_community = category_to_community(article.get("category", ""))
+
+    def add(kind: str, name: str, score: int, community: int, **extra: Any) -> None:
+        name = canonical_name(kind, name)
+        if not name:
+            return
+        matched[kind].append(
+            {
+                "name": name,
+                "score": score,
+                "hits": [name],
+                "community": community,
+                "description": clean(extra.get("description")),
+                **extra,
+            }
+        )
+
+    topics_raw = extraction.get("topics", [])
+    for topic in topics_raw if isinstance(topics_raw, list) else []:
+        if isinstance(topic, dict):
+            add("topic", clean(topic.get("name")), 2, community_from_hint(topic.get("community_hint", ""), fallback_community))
+
+    tools_raw = extraction.get("tools", [])
+    for tool in tools_raw if isinstance(tools_raw, list) else []:
+        if not isinstance(tool, dict):
+            continue
+        role = clean(tool.get("role")) or "mentioned"
+        add(
+            "tool",
+            clean(tool.get("name")),
+            ROLE_SCORES.get(role, 1),
+            fallback_community,
+            role=role,
+            usage=clean(tool.get("usage")),
+            unique_points=[clean(point) for point in tool.get("unique_points", []) if clean(point)] if isinstance(tool.get("unique_points"), list) else [],
+            kind_hint=clean(tool.get("kind")),
+        )
+
+    methods_raw = extraction.get("methods", [])
+    for method in methods_raw if isinstance(methods_raw, list) else []:
+        if not isinstance(method, dict):
+            continue
+        add(
+            "method",
+            clean(method.get("name")),
+            3 if method.get("is_unique") else 2,
+            fallback_community,
+            summary=clean(method.get("summary")),
+            steps=[clean(step) for step in method.get("steps", []) if clean(step)] if isinstance(method.get("steps"), list) else [],
+            tools_used=[canonical_name("tool", clean(tool)) for tool in method.get("tools_used", []) if clean(tool)] if isinstance(method.get("tools_used"), list) else [],
+            is_unique=bool(method.get("is_unique")),
+            unique_reason=clean(method.get("unique_reason")),
+        )
+
+    scenarios = extraction.get("scenarios", [])
+    if isinstance(scenarios, list):
+        for scenario in scenarios[:3]:
+            add("scenario", clean(scenario), 2, fallback_community)
+
+    for kind in ["topic", "method", "tool", "scenario"]:
+        seen: set[str] = set()
+        deduped: list[dict[str, Any]] = []
+        for item in sorted(matched.get(kind, []), key=lambda row: (-int(row.get("score", 0)), row["name"])):
+            if item["name"] in seen:
+                continue
+            seen.add(item["name"])
+            deduped.append(item)
+        matched[kind] = deduped[: MATCHING_LIMITS.get(kind, 4)]
+
+    keyword_questions = keyword_matches_for_article(article).get("question", [])
+    if keyword_questions:
+        matched["question"] = keyword_questions
+    return matched
+
+
+def matches_for_article(article: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    extraction = article.get("llm_extraction")
+    if isinstance(extraction, dict):
+        return matches_from_extraction(article, extraction)
+    return keyword_matches_for_article(article)
 
 
 def excerpt_for(article: dict[str, Any], hits: list[str], max_len: int = 320) -> str:
@@ -279,7 +458,36 @@ def source_card(article: dict[str, Any], matched: dict[str, list[dict[str, Any]]
     all_hits = []
     for items in matched.values():
         for item in items:
-            all_hits.extend(item["hits"])
+            all_hits.extend(item.get("hits", [item.get("name", "")]))
+    extraction = article.get("llm_extraction") if isinstance(article.get("llm_extraction"), dict) else {}
+    tool_usages = [
+        {
+            "name": item["name"],
+            "role": item.get("role", ""),
+            "usage": item.get("usage", ""),
+            "unique_points": item.get("unique_points", []),
+            "kind_hint": item.get("kind_hint", ""),
+        }
+        for item in matched.get("tool", [])
+    ]
+    method_details = [
+        {
+            "name": item["name"],
+            "summary": item.get("summary", ""),
+            "steps": item.get("steps", []),
+            "tools_used": item.get("tools_used", []),
+            "is_unique": bool(item.get("is_unique")),
+            "unique_reason": item.get("unique_reason", ""),
+        }
+        for item in matched.get("method", [])
+    ]
+    unique_points: list[dict[str, str]] = []
+    for usage in tool_usages:
+        for point in usage.get("unique_points", []):
+            unique_points.append({"kind": "tool", "name": usage["name"], "point": point})
+    for detail in method_details:
+        if detail.get("is_unique") and detail.get("unique_reason"):
+            unique_points.append({"kind": "method", "name": detail["name"], "point": detail["unique_reason"]})
     return {
         "favorite_id": article["favorite_id"],
         "title": article["title"],
@@ -299,6 +507,16 @@ def source_card(article: dict[str, Any], matched: dict[str, list[dict[str, Any]]
         "local_path": article["path"],
         "evidence": excerpt_for(article, all_hits),
         "body_chars": article["body_chars"],
+        "content_hash": article.get("content_hash", ""),
+        "extraction_source": "llm" if extraction else "keywords",
+        "extraction_hash": article.get("llm_extraction_hash", ""),
+        "extraction_model": extraction.get("model", "") if extraction else "",
+        "extracted_at": extraction.get("extracted_at", "") if extraction else "",
+        "llm_summary": extraction.get("summary", "") if extraction else "",
+        "key_claims": extraction.get("key_claims", []) if isinstance(extraction.get("key_claims"), list) else [],
+        "tool_usages": tool_usages,
+        "method_details": method_details,
+        "unique_points": unique_points,
     }
 
 
@@ -330,6 +548,10 @@ def rule_by_name(kind: str, name: str) -> Rule | None:
         if rule.kind == kind and rule.name == name:
             return rule
     return None
+
+
+def category_to_community(category: str) -> int:
+    return CATEGORY_TO_COMMUNITY.get(category, 3)
 
 
 def build_graph(articles: list[dict[str, Any]], cards: list[dict[str, Any]]) -> tuple[nx.Graph, dict[int, list[str]], dict[int, str]]:
@@ -407,7 +629,7 @@ def build_graph(articles: list[dict[str, Any]], cards: list[dict[str, Any]]) -> 
                 for right in names[i + 1 :]:
                     counts[(left, right)] += 1
         for (left, right), count in counts.items():
-            if count < 3:
+            if count < CO_OCCURRENCE_THRESHOLD:
                 continue
             add_edge(G, node_id(kind, left), node_id(kind, right), "co_occurs_with", "INFERRED", min(3.0, 0.4 + math.log(count + 1)), "")
 
@@ -415,22 +637,6 @@ def build_graph(articles: list[dict[str, Any]], cards: list[dict[str, Any]]) -> 
     for nid, data in G.nodes(data=True):
         communities[int(data.get("community", 0))].append(nid)
     return G, dict(communities), COMMUNITY_LABELS.copy()
-
-
-def category_to_community(category: str) -> int:
-    mapping = {
-        "知识库、知识图谱类": 0,
-        "Agent 开发应用类": 1,
-        "模型类": 2,
-        "使用技巧分享类": 3,
-        "PPT 制作": 4,
-        "AI 新闻": 5,
-        "企业级架构": 6,
-        "数据分析、问数类": 7,
-        "自动化、工具链类": 8,
-        "产品商业、案例类": 9,
-    }
-    return mapping.get(category, 3)
 
 
 def prepare_dirs(compiled: Path, vault_wiki: Path, graph_out: Path, graphify_dir: Path) -> None:
@@ -512,6 +718,46 @@ def write_concept_pages(compiled: Path, vault_wiki: Path, cards: list[dict[str, 
             topics = Counter(topic for card in related for topic in card["topics"])
             scenarios = Counter(scenario for card in related for scenario in card["scenarios"])
             publishers = Counter(card["publisher"] for card in related if card["publisher"])
+            usage_rows: list[dict[str, Any]] = []
+            detail_rows: list[dict[str, Any]] = []
+            unique_rows: list[dict[str, Any]] = []
+            for card in ranked_related:
+                if key == "tools":
+                    for usage in card.get("tool_usages", []):
+                        if usage.get("name") == name:
+                            usage_rows.append(
+                                {
+                                    "favorite_id": card["favorite_id"],
+                                    "title": card["title"],
+                                    "role": usage.get("role", ""),
+                                    "usage": usage.get("usage", ""),
+                                    "unique_points": usage.get("unique_points", []),
+                                }
+                            )
+                if key == "methods":
+                    for detail in card.get("method_details", []):
+                        if detail.get("name") == name:
+                            detail_rows.append(
+                                {
+                                    "favorite_id": card["favorite_id"],
+                                    "title": card["title"],
+                                    "summary": detail.get("summary", ""),
+                                    "steps": detail.get("steps", []),
+                                    "tools_used": detail.get("tools_used", []),
+                                    "is_unique": detail.get("is_unique", False),
+                                    "unique_reason": detail.get("unique_reason", ""),
+                                }
+                            )
+                for point in card.get("unique_points", []):
+                    if point.get("name") == name:
+                        unique_rows.append(
+                            {
+                                "favorite_id": card["favorite_id"],
+                                "title": card["title"],
+                                "kind": point.get("kind", ""),
+                                "point": point.get("point", ""),
+                            }
+                        )
             payload = {
                 "name": name,
                 "kind": key,
@@ -522,6 +768,9 @@ def write_concept_pages(compiled: Path, vault_wiki: Path, cards: list[dict[str, 
                 "top_topics": topics.most_common(12),
                 "top_scenarios": scenarios.most_common(12),
                 "top_publishers": publishers.most_common(12),
+                "usages": usage_rows[:80],
+                "method_details": detail_rows[:80],
+                "unique_points": unique_rows[:80],
                 "sources": [
                     {
                         "favorite_id": card["favorite_id"],
@@ -566,6 +815,32 @@ def write_concept_pages(compiled: Path, vault_wiki: Path, cards: list[dict[str, 
                         local = ROOT / card["local_path"]
                         lines.append(f"- [{card['title']}]({local})")
                     lines.append("")
+            if key == "tools" and usage_rows:
+                lines += ["## 各文用法", ""]
+                for row in usage_rows[:30]:
+                    role = f"（{row['role']}）" if row.get("role") else ""
+                    usage = clean(row.get("usage"), 120) or "仅提及"
+                    lines.append(f"- 收藏 ID `{row['favorite_id']}` {role}：{usage}")
+                    lines.append(f"  - 文章：{row['title']}")
+                lines.append("")
+            if key == "methods" and detail_rows:
+                lines += ["## 做法摘要", ""]
+                for row in detail_rows[:30]:
+                    summary = clean(row.get("summary"), 140)
+                    tools_used = "、".join(row.get("tools_used", []))
+                    suffix = f"；工具：{tools_used}" if tools_used else ""
+                    lines.append(f"- 收藏 ID `{row['favorite_id']}`：{summary}{suffix}")
+                    steps = row.get("steps", [])
+                    if steps:
+                        lines.append(f"  - 步骤：{' → '.join(steps[:6])}")
+                    lines.append(f"  - 文章：{row['title']}")
+                lines.append("")
+            if unique_rows:
+                lines += ["## 独特做法", ""]
+                for row in unique_rows[:30]:
+                    lines.append(f"- 收藏 ID `{row['favorite_id']}`：{clean(row.get('point'), 160)}")
+                    lines.append(f"  - 文章：{row['title']}")
+                lines.append("")
             lines += ["## 相关入口", ""]
             if key != "topics":
                 for topic, count in topics.most_common(8):
@@ -603,10 +878,12 @@ def write_index_pages(compiled: Path, vault_wiki: Path, cards: list[dict[str, An
     tool_counts = Counter(tool for card in cards for tool in card["tools"])
     question_counts = Counter(question for card in cards for question in card["questions"])
     scenario_counts = Counter(scenario for card in cards for scenario in card["scenarios"])
+    extraction_counts = Counter(card.get("extraction_source", "keywords") for card in cards)
     report = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "articles": len(cards),
         "status_counts": dict(status_counts),
+        "extraction_counts": dict(extraction_counts),
         "category_counts": category_counts.most_common(),
         "topic_counts": topic_counts.most_common(),
         "method_counts": method_counts.most_common(),
@@ -624,6 +901,8 @@ def write_index_pages(compiled: Path, vault_wiki: Path, cards: list[dict[str, An
         f"- 活动文章：{len(cards)}",
         f"- 成功全文：{status_counts.get('success', 0)}",
         f"- 摘要可用：{status_counts.get('partial', 0)}",
+        f"- LLM 提取：{extraction_counts.get('llm', 0)}",
+        f"- 关键词兜底：{extraction_counts.get('keywords', 0)}",
         f"- Graphify 节点：{graph_summary['nodes']}",
         f"- Graphify 边：{graph_summary['edges']}",
         "",
@@ -822,26 +1101,116 @@ def main() -> int:
     parser.add_argument("--vault", type=Path, default=DEFAULT_VAULT)
     parser.add_argument("--graph-out", type=Path, default=DEFAULT_GRAPH_OUT)
     parser.add_argument("--graphify-dir", type=Path, default=DEFAULT_GRAPHIFY_DIR)
+    parser.add_argument("--rules", type=Path, default=DEFAULT_RULES)
+    parser.add_argument("--llm-extraction", type=Path, default=DEFAULT_LLM_EXTRACTION)
+    parser.add_argument("--entity-registry", type=Path, default=DEFAULT_ENTITY_REGISTRY)
+    parser.add_argument("--no-llm-extraction", action="store_true", help="Ignore metadata/llm_extraction cache and use keyword rules only.")
+    parser.add_argument("--incremental", action="store_true", help="Enable incremental compilation (only re-process changed articles)")
     args = parser.parse_args()
 
+    # -----------------------------------------------------------------------
+    # 1. Load rules
+    # -----------------------------------------------------------------------
+    if not args.rules.exists():
+        print(f"Rules config not found: {args.rules}", file=sys.stderr)
+        return 1
+    load_rules(args.rules)
+    global ENTITY_ALIASES
+    ENTITY_ALIASES = load_entity_registry(args.entity_registry)
+
     vault_wiki = args.vault / "LLM Wiki"
+
+    # -----------------------------------------------------------------------
+    # 2. Prepare incremental state
+    # -----------------------------------------------------------------------
+    previous_cards: dict[str, dict[str, Any]] = {}
+    manifest: dict[str, Any] | None = None
+    incremental = args.incremental
+
+    if incremental:
+        previous_cards, manifest = load_previous_cards(args.compiled)
+        if manifest:
+            prev_rules_hash = manifest.get("rules_hash", "")
+            if prev_rules_hash != rules_hash():
+                print("Rules changed since last build, forcing full rebuild...")
+                previous_cards = {}
+                manifest = None
+                incremental = False
+            else:
+                print(f"Incremental mode enabled. Found {len(previous_cards)} previous cards.")
+        else:
+            print("No previous manifest found, doing full build...")
+            incremental = False
+
+    # -----------------------------------------------------------------------
+    # 3. Prepare dirs after loading previous cards. Incremental mode still
+    #    rewrites complete downstream artifacts to avoid stale concept pages.
+    # -----------------------------------------------------------------------
     prepare_dirs(args.compiled, vault_wiki, args.graph_out, args.graphify_dir)
+
+    # -----------------------------------------------------------------------
+    # 4. Load articles and build cards (incrementally)
+    # -----------------------------------------------------------------------
     articles = load_articles(args.db)
-    cards = [source_card(article, matches_for_article(article)) for article in articles]
+    if not args.no_llm_extraction:
+        llm_count = 0
+        stale_count = 0
+        for article in articles:
+            extraction, extraction_hash = load_llm_extraction(article, args.llm_extraction)
+            article["llm_extraction_hash"] = extraction_hash
+            if extraction:
+                article["llm_extraction"] = extraction
+                llm_count += 1
+            elif extraction_hash:
+                stale_count += 1
+        if llm_count or stale_count:
+            print(f"LLM extraction cache: usable={llm_count}, stale_or_invalid={stale_count}")
+
+    cards: list[dict[str, Any]] = []
+    reused = 0
+    rebuilt = 0
+
+    for article in articles:
+        fav_id = str(article["favorite_id"])
+        if incremental and not needs_rebuild(article, manifest) and fav_id in previous_cards:
+            cards.append(previous_cards[fav_id])
+            reused += 1
+        else:
+            cards.append(source_card(article, matches_for_article(article)))
+            rebuilt += 1
+
+    if incremental:
+        print(f"Incremental: {reused} cards reused, {rebuilt} cards rebuilt")
+
+    # -----------------------------------------------------------------------
+    # 5. Write outputs (always full rebuild of downstream artifacts)
+    # -----------------------------------------------------------------------
     write_source_cards(args.compiled, vault_wiki, cards)
     concept_index = write_concept_pages(args.compiled, vault_wiki, cards)
     G, communities, labels = build_graph(articles, cards)
     graph_summary = write_graph_outputs(G, communities, labels, args.graph_out, args.graphify_dir)
     write_index_pages(args.compiled, vault_wiki, cards, concept_index, graph_summary)
     write_status_note(args.vault, cards, graph_summary)
+
+    # -----------------------------------------------------------------------
+    # 6. Save manifest for next incremental run
+    # -----------------------------------------------------------------------
+    new_manifest = build_manifest(cards)
+    (args.compiled / "incremental_manifest.json").write_text(
+        json.dumps(new_manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
     summary = {
         "articles": len(cards),
         "status_counts": dict(Counter(card["status"] for card in cards)),
+        "extraction_counts": dict(Counter(card.get("extraction_source", "keywords") for card in cards)),
         "compiled": str(args.compiled),
         "llm_wiki": str(vault_wiki),
         "graph": str(args.graph_out / "graph.html"),
         **graph_summary,
     }
+    if incremental:
+        summary["incremental"] = {"reused": reused, "rebuilt": rebuilt}
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 

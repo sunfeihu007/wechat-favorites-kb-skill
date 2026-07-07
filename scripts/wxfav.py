@@ -40,6 +40,8 @@ WECHAT_CLI_DB_SCRIPT = ROOT / "scripts" / "print_wechat_cli_favorite_db_path.py"
 COMPILE_KB_SCRIPT = ROOT / "scripts" / "compile_llmwiki_graphify_knowledge.py"
 REFINE_ANSWERS_SCRIPT = ROOT / "scripts" / "refine_llmwiki_answers.py"
 IMAGE_BACKFILL_SCRIPT = ROOT / "scripts" / "backfill_article_images.py"
+LLM_EXTRACT_SCRIPT = ROOT / "scripts" / "llm_extract_articles.py"
+ENTITY_REGISTRY_SCRIPT = ROOT / "scripts" / "build_entity_registry.py"
 
 DEFAULT_WECHAT_CLI_CONFIG = Path.home() / ".wechat-cli" / "config.json"
 DEFAULT_WECHAT_CLI_KEYS = Path.home() / ".wechat-cli" / "all_keys.json"
@@ -541,6 +543,8 @@ def cmd_search(args: argparse.Namespace) -> int:
 
 def cmd_compile_kb(args: argparse.Namespace) -> int:
     compile_args = ["--incremental"] if not getattr(args, "full", False) else []
+    if getattr(args, "no_llm_extraction", False):
+        compile_args.append("--no-llm-extraction")
     code = run_script(COMPILE_KB_SCRIPT, compile_args)
     if code != 0 or args.no_refine:
         return code
@@ -569,6 +573,29 @@ def cmd_image_backfill(args: argparse.Namespace) -> int:
     if args.restore:
         image_args.append("--restore")
     return run_script(IMAGE_BACKFILL_SCRIPT, image_args)
+
+
+def cmd_extract_llm(args: argparse.Namespace) -> int:
+    extract_args = ["--articles-dir", str(args.articles_dir), "--output", str(args.output)]
+    if args.all:
+        extract_args.append("--all")
+    if args.recent_days is not None:
+        extract_args.extend(["--recent-days", str(args.recent_days)])
+    if args.filter:
+        extract_args.extend(["--filter", args.filter])
+    if args.limit:
+        extract_args.extend(["--limit", str(args.limit)])
+    extract_args.extend(["--workers", str(args.workers)])
+    extract_args.extend(["--max-chars", str(args.max_chars)])
+    extract_args.extend(["--retries", str(args.retries)])
+    if args.force:
+        extract_args.append("--force")
+    return run_script(LLM_EXTRACT_SCRIPT, extract_args)
+
+
+def cmd_build_entity_registry(args: argparse.Namespace) -> int:
+    registry_args = ["--input", str(args.input), "--output", str(args.output)]
+    return run_script(ENTITY_REGISTRY_SCRIPT, registry_args)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -633,6 +660,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compile_kb.add_argument("--no-refine", action="store_true", help="Skip refined answer page rebuild.")
     compile_kb.add_argument("--full", action="store_true", help="Force full rebuild instead of incremental.")
+    compile_kb.add_argument("--no-llm-extraction", action="store_true", help="Ignore metadata/llm_extraction and use keyword rules only.")
     compile_kb.set_defaults(func=cmd_compile_kb)
 
     image = subparsers.add_parser(
@@ -654,6 +682,31 @@ def build_parser() -> argparse.ArgumentParser:
     image.add_argument("--dry-run", action="store_true")
     image.add_argument("--restore", action="store_true")
     image.set_defaults(func=cmd_image_backfill)
+
+    extract = subparsers.add_parser(
+        "extract-llm",
+        help="Run open-vocabulary LLM extraction over article Markdown and cache results.",
+    )
+    extract.add_argument("--articles-dir", type=Path, default=RAW_ARTICLES)
+    extract.add_argument("--output", type=Path, default=ROOT / "metadata" / "llm_extraction")
+    extract_scope = extract.add_mutually_exclusive_group()
+    extract_scope.add_argument("--all", action="store_true", help="Process every article.")
+    extract_scope.add_argument("--recent-days", type=int, help="Only articles modified in the last N days.")
+    extract.add_argument("--filter", help="Space-separated keywords; article must contain at least one.")
+    extract.add_argument("--limit", type=int, help="Stop after N selected articles.")
+    extract.add_argument("--workers", type=int, default=3)
+    extract.add_argument("--max-chars", type=int, default=7000)
+    extract.add_argument("--retries", type=int, default=2)
+    extract.add_argument("--force", action="store_true")
+    extract.set_defaults(func=cmd_extract_llm)
+
+    registry = subparsers.add_parser(
+        "build-entity-registry",
+        help="Normalize aliases from metadata/llm_extraction into metadata/entity_registry.json.",
+    )
+    registry.add_argument("--input", type=Path, default=ROOT / "metadata" / "llm_extraction")
+    registry.add_argument("--output", type=Path, default=ROOT / "metadata" / "entity_registry.json")
+    registry.set_defaults(func=cmd_build_entity_registry)
 
     search = subparsers.add_parser("search", help="Search the local full-text SQLite index.")
     search.add_argument("query")

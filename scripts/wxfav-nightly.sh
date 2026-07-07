@@ -16,7 +16,10 @@ JITTER_SECONDS="${WXFAV_JITTER:-0.05}"
 COMPILE_KB="${WXFAV_COMPILE_KB:-1}"
 BACKFILL_IMAGES="${WXFAV_BACKFILL_IMAGES:-1}"
 IMAGE_WORKERS="${WXFAV_IMAGE_WORKERS:-4}"
+EXTRACT_LLM="${WXFAV_EXTRACT_LLM:-0}"
+LLM_WORKERS="${WXFAV_LLM_WORKERS:-3}"
 BACKFILL_IMAGES_RAN=0
+LLM_EXTRACT_RAN=0
 
 {
   echo "=== wxfav nightly start: $(date '+%Y-%m-%d %H:%M:%S') ==="
@@ -34,8 +37,15 @@ BACKFILL_IMAGES_RAN=0
     BACKFILL_IMAGES_RAN=1
     scripts/wxfav index
   fi
+  if [ "$EXTRACT_LLM" = "1" ]; then
+    scripts/wxfav extract-llm \
+      --recent-days "$RECENT_DAYS" \
+      --workers "$LLM_WORKERS"
+    scripts/wxfav build-entity-registry
+    LLM_EXTRACT_RAN=1
+  fi
   if [ "$COMPILE_KB" = "1" ]; then
-    if [ "$BACKFILL_IMAGES_RAN" = "1" ]; then
+    if [ "$BACKFILL_IMAGES_RAN" = "1" ] || [ "$LLM_EXTRACT_RAN" = "1" ]; then
       scripts/wxfav compile-kb --full
     else
       scripts/wxfav compile-kb
