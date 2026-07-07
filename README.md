@@ -49,7 +49,9 @@ scripts/wxfav doctor
 scripts/wxfav refresh-source --decrypt-current
 scripts/wxfav sync --recent-days 1 --limit 5 --dry-run
 scripts/wxfav sync --recent-days 1 --limit 5 --refresh
-scripts/wxfav compile-kb
+scripts/wxfav image-backfill --limit 5
+scripts/wxfav index
+scripts/wxfav compile-kb --full
 ```
 
 搜索：
@@ -60,10 +62,26 @@ scripts/wxkb "Graphify 和 LLM Wiki 怎么组合"
 .venv/bin/python scripts/graphify_local.py query "PPT 制作"
 ```
 
+图片本地化：
+
+```bash
+scripts/wxfav image-backfill --all --workers 4
+scripts/wxfav index
+scripts/wxfav compile-kb --full
+```
+
+图片会保存到每篇文章同目录的 `assets/fav-<收藏ID>/`，`metadata/image_backfill_report.json` 记录失败明细。图片回填改写的是 Markdown 文件，回填后先运行 `scripts/wxfav index`，再运行 `scripts/wxfav compile-kb --full`，才能让检索库、LLM Wiki 和 Graphify 使用本地图片路径。需要回滚时单独执行 `scripts/wxfav image-backfill --restore --all`。
+
 ## 安装到 Hermes 和 OpenClaw
 
 ```bash
 scripts/install_agent_skill.sh
+```
+
+如果代码仓库和实际知识库数据目录分离，安装时指定真实知识库根目录：
+
+```bash
+scripts/install_agent_skill.sh --root "/Users/hiyees/Documents/微信收藏夹整理"
 ```
 
 Hermes 测试：
@@ -102,6 +120,8 @@ hermes cron create "0 2 * * *" \
   --no-agent \
   --workdir "$(pwd)"
 ```
+
+`scripts/wxfav-nightly.sh` 默认会在同步正文之后执行最近文章的图片本地化，再重编译知识库。临时关闭可设置 `WXFAV_BACKFILL_IMAGES=0`。
 
 macOS LaunchAgent：
 

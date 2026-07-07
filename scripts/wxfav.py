@@ -39,6 +39,7 @@ BUILD_REPORT_SCRIPT = ROOT / "scripts" / "build_report_from_decrypted_db.sh"
 WECHAT_CLI_DB_SCRIPT = ROOT / "scripts" / "print_wechat_cli_favorite_db_path.py"
 COMPILE_KB_SCRIPT = ROOT / "scripts" / "compile_llmwiki_graphify_knowledge.py"
 REFINE_ANSWERS_SCRIPT = ROOT / "scripts" / "refine_llmwiki_answers.py"
+IMAGE_BACKFILL_SCRIPT = ROOT / "scripts" / "backfill_article_images.py"
 
 DEFAULT_WECHAT_CLI_CONFIG = Path.home() / ".wechat-cli" / "config.json"
 DEFAULT_WECHAT_CLI_KEYS = Path.home() / ".wechat-cli" / "all_keys.json"
@@ -539,10 +540,35 @@ def cmd_search(args: argparse.Namespace) -> int:
 
 
 def cmd_compile_kb(args: argparse.Namespace) -> int:
-    code = run_script(COMPILE_KB_SCRIPT, [])
+    compile_args = ["--incremental"] if not getattr(args, "full", False) else []
+    code = run_script(COMPILE_KB_SCRIPT, compile_args)
     if code != 0 or args.no_refine:
         return code
     return run_script(REFINE_ANSWERS_SCRIPT, [])
+
+
+def cmd_image_backfill(args: argparse.Namespace) -> int:
+    image_args = ["--articles-dir", str(args.articles_dir)]
+    if args.all:
+        image_args.append("--all")
+    if args.recent_days is not None:
+        image_args.extend(["--recent-days", str(args.recent_days)])
+    if args.limit:
+        image_args.extend(["--limit", str(args.limit)])
+    image_args.extend(["--workers", str(args.workers)])
+    image_args.extend(["--timeout", str(args.timeout)])
+    image_args.extend(["--retries", str(args.retries)])
+    image_args.extend(["--sleep", str(args.sleep)])
+    image_args.extend(["--jitter", str(args.jitter)])
+    if args.report:
+        image_args.extend(["--report", str(args.report)])
+    if args.include_links:
+        image_args.append("--include-links")
+    if args.dry_run:
+        image_args.append("--dry-run")
+    if args.restore:
+        image_args.append("--restore")
+    return run_script(IMAGE_BACKFILL_SCRIPT, image_args)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -606,7 +632,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Rebuild Obsidian LLM Wiki and Graphify full-text outputs from the SQLite index.",
     )
     compile_kb.add_argument("--no-refine", action="store_true", help="Skip refined answer page rebuild.")
+    compile_kb.add_argument("--full", action="store_true", help="Force full rebuild instead of incremental.")
     compile_kb.set_defaults(func=cmd_compile_kb)
+
+    image = subparsers.add_parser(
+        "image-backfill",
+        help="Download WeChat CDN images and rewrite article Markdown to local assets.",
+    )
+    image.add_argument("--articles-dir", type=Path, default=RAW_ARTICLES)
+    image.add_argument("--report", type=Path)
+    image_scope = image.add_mutually_exclusive_group()
+    image_scope.add_argument("--all", action="store_true", help="Process every article.")
+    image_scope.add_argument("--recent-days", type=int, help="Only articles modified in the last N days.")
+    image.add_argument("--limit", type=int, help="Stop after N articles that contain CDN images.")
+    image.add_argument("--workers", type=int, default=4)
+    image.add_argument("--timeout", type=int, default=25)
+    image.add_argument("--retries", type=int, default=2)
+    image.add_argument("--sleep", type=float, default=0.2)
+    image.add_argument("--jitter", type=float, default=0.15)
+    image.add_argument("--include-links", action="store_true")
+    image.add_argument("--dry-run", action="store_true")
+    image.add_argument("--restore", action="store_true")
+    image.set_defaults(func=cmd_image_backfill)
 
     search = subparsers.add_parser("search", help="Search the local full-text SQLite index.")
     search.add_argument("query")

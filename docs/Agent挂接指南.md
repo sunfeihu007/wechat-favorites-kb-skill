@@ -22,6 +22,12 @@ scripts/install_agent_skill.sh --openclaw-only
 
 安装脚本会把当前仓库的绝对路径写入 Agent Skill。仓库移动后需要重新运行一次安装脚本。
 
+如果代码仓库和实际知识库数据目录分离，安装时指定真实知识库根目录：
+
+```bash
+scripts/install_agent_skill.sh --root "/Users/hiyees/Documents/微信收藏夹整理"
+```
+
 ## Hermes 使用
 
 命令行测试：
@@ -87,6 +93,18 @@ scripts/wxkb "关键词"
 - 原文链接
 - 作者；缺失时写“未知”
 
+## 图片本地化
+
+当 Agent 被问到 Obsidian 图片不显示、微信 CDN 图片 403、文章图片需要保存到本地时，使用：
+
+```bash
+cd "${WECHAT_FAVORITES_KB_ROOT:-$(pwd)}"
+scripts/wxfav image-backfill --limit 5
+scripts/wxfav image-backfill --all --workers 4
+```
+
+图片会保存到 `raw_articles/YYYY/assets/fav-<收藏ID>/`，失败明细在 `metadata/image_backfill_report.json`。
+
 ## 夜间同步
 
 Hermes cron 示例：
@@ -112,3 +130,5 @@ openclaw cron add \
 ```
 
 建议只启用一个夜间同步任务，避免两个调度器同时写入同一批产物。
+
+夜间脚本默认会在正文同步后执行 `scripts/wxfav image-backfill --recent-days "$RECENT_DAYS"`，随后运行 `scripts/wxfav index` 和 `scripts/wxfav compile-kb --full`。临时关闭图片本地化可设置 `WXFAV_BACKFILL_IMAGES=0`。
