@@ -894,6 +894,7 @@ def write_index_pages(compiled: Path, vault_wiki: Path, cards: list[dict[str, An
         "compiled_dir": str(compiled),
     }
     (compiled / "build_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    html_preview = graph_summary.get("html_preview", {})
     lines = [
         "# 微信收藏 LLM Wiki 编译层",
         "",
@@ -905,6 +906,12 @@ def write_index_pages(compiled: Path, vault_wiki: Path, cards: list[dict[str, An
         f"- 关键词兜底：{extraction_counts.get('keywords', 0)}",
         f"- Graphify 节点：{graph_summary['nodes']}",
         f"- Graphify 边：{graph_summary['edges']}",
+    ]
+    if html_preview.get("mode") == "aggregated":
+        lines.append(
+            f"- HTML 预览：社区聚合图，{html_preview['nodes']} 节点 / {html_preview['edges']} 边；全量数据见 `graph.json`"
+        )
+    lines += [
         "",
         "## 主要入口",
         "",
@@ -958,12 +965,44 @@ def write_graph_outputs(G: nx.Graph, communities: dict[int, list[str]], labels: 
     for n, d in meta.nodes(data=True):
         meta_communities[int(d.get("community", 0))].append(n)
     to_canvas(meta, meta_communities, str(graphify_dir / "concept-map.canvas"), community_labels=labels)
-    summary = {"nodes": G.number_of_nodes(), "edges": G.number_of_edges(), "communities": len(communities)}
+    if G.number_of_nodes() > 5000:
+        node_to_community = {nid: cid for cid, members in communities.items() for nid in members}
+        cross_pairs = set()
+        for u, v in G.edges():
+            cu, cv = node_to_community.get(u), node_to_community.get(v)
+            if cu is not None and cv is not None and cu != cv:
+                cross_pairs.add((min(cu, cv), max(cu, cv)))
+        html_preview = {
+            "mode": "aggregated",
+            "nodes": len(communities),
+            "edges": len(cross_pairs),
+            "communities": len(communities),
+            "node_limit": 5000,
+        }
+    else:
+        html_preview = {
+            "mode": "full",
+            "nodes": G.number_of_nodes(),
+            "edges": G.number_of_edges(),
+            "communities": len(communities),
+            "node_limit": 5000,
+        }
+    summary = {
+        "nodes": G.number_of_nodes(),
+        "edges": G.number_of_edges(),
+        "communities": len(communities),
+        "html_preview": html_preview,
+    }
     report = [
         "# Graph Report - 微信收藏 LLM Wiki 编译层",
         "",
         "## Summary",
         f"- {summary['nodes']} nodes · {summary['edges']} edges · {summary['communities']} communities",
+        (
+            f"- HTML preview: aggregated community view, {html_preview['nodes']} nodes · {html_preview['edges']} edges"
+            if html_preview["mode"] == "aggregated"
+            else f"- HTML preview: full graph view, {html_preview['nodes']} nodes · {html_preview['edges']} edges"
+        ),
         "- 图谱围绕 Source、Topic、Method、Tool、Scenario、Question 建立关系。",
         "- 发布者只保留在 Source 元数据里，不进入主图谱。",
         "- 已丢弃的删除/违规文章不进入本图谱。",
@@ -1064,6 +1103,7 @@ def write_graphify_cache_manifest(G: nx.Graph, graph_out: Path) -> None:
 
 def write_status_note(vault: Path, cards: list[dict[str, Any]], graph_summary: dict[str, Any]) -> None:
     status_counts = Counter(card["status"] for card in cards)
+    html_preview = graph_summary.get("html_preview", {})
     lines = [
         "# LLM Wiki / Graphify 编译结果",
         "",
@@ -1073,6 +1113,12 @@ def write_status_note(vault: Path, cards: list[dict[str, Any]], graph_summary: d
         f"- 摘要可用：{status_counts.get('partial', 0)}",
         f"- 图谱节点：{graph_summary['nodes']}",
         f"- 图谱边：{graph_summary['edges']}",
+    ]
+    if html_preview.get("mode") == "aggregated":
+        lines.append(
+            f"- HTML 预览：社区聚合图，{html_preview['nodes']} 节点 / {html_preview['edges']} 边；全量数据见 `graphify-out-fulltext/graph.json`"
+        )
+    lines += [
         "",
         "## 入口",
         "",

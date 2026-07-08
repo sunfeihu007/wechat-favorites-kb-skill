@@ -193,6 +193,8 @@ def _html_styles() -> str:
   .legend-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .legend-count { color: #666; font-size: 11px; }
   #stats { padding: 10px 14px; border-top: 1px solid #2a2a4e; font-size: 11px; color: #555; }
+  #viz-banner { padding: 10px 14px; border-bottom: 1px solid #2a2a4e; background: #23233a; font-size: 11px; line-height: 1.45; color: #c7c7d8; }
+  #viz-banner b { display: block; color: #fff; font-size: 12px; margin-bottom: 2px; }
   #legend-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 4px 0; }
   #legend-controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: #aaa; user-select: none; }
   #legend-controls label:hover { color: #e0e0e0; }
@@ -619,6 +621,8 @@ def to_html(
     community_labels: dict[int, str] | None = None,
     member_counts: dict[int, int] | None = None,
     node_limit: int | None = None,
+    view_label: str | None = None,
+    full_graph_stats: dict[str, int] | None = None,
 ) -> None:
     """Generate an interactive vis.js HTML visualization of the graph.
 
@@ -657,7 +661,13 @@ def to_html(
             meta_communities = {cid: [str(cid)] for cid in communities}
             mc = {cid: len(members) for cid, members in communities.items()}
             to_html(meta, meta_communities, output_path,
-                    community_labels=community_labels, member_counts=mc)
+                    community_labels=community_labels, member_counts=mc,
+                    view_label="Aggregated community preview",
+                    full_graph_stats={
+                        "nodes": G.number_of_nodes(),
+                        "edges": G.number_of_edges(),
+                        "communities": len(communities),
+                    })
             print(f"graph.html written (aggregated: {meta.number_of_nodes()} community nodes, {meta.number_of_edges()} cross-community edges)")
             print("Tip: run with --obsidian for full node-level detail.")
             return
@@ -739,7 +749,22 @@ def to_html(
     legend_json = _js_safe(legend_data)
     hyperedges_json = _js_safe(getattr(G, "graph", {}).get("hyperedges", []))
     title = _html.escape(sanitize_label(str(output_path)))
-    stats = f"{G.number_of_nodes()} nodes &middot; {G.number_of_edges()} edges &middot; {len(communities)} communities"
+    preview_stats = f"{G.number_of_nodes()} nodes &middot; {G.number_of_edges()} edges &middot; {len(communities)} communities"
+    if full_graph_stats:
+        full_stats = (
+            f"{full_graph_stats.get('nodes', 0)} nodes &middot; "
+            f"{full_graph_stats.get('edges', 0)} edges &middot; "
+            f"{full_graph_stats.get('communities', 0)} communities"
+        )
+        stats = f"Preview: {preview_stats}<br>Full graph: {full_stats}"
+        banner = (
+            "<div id=\"viz-banner\"><b>Aggregated community preview</b>"
+            f"<span>This HTML renders {preview_stats}; the full graph has {full_stats} "
+            "and is stored in graph.json / Wiki outputs.</span></div>"
+        )
+    else:
+        stats = preview_stats
+        banner = f"<div id=\"viz-banner\"><b>{_html.escape(view_label)}</b></div>" if view_label else ""
 
     html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -754,6 +779,7 @@ def to_html(
 <body>
 <div id="graph"></div>
 <div id="sidebar">
+  {banner}
   <div id="search-wrap">
     <input id="search" type="text" placeholder="Search nodes..." autocomplete="off">
     <div id="search-results"></div>
