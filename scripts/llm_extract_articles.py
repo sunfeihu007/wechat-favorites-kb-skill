@@ -10,6 +10,9 @@ Environment (OpenAI-compatible endpoint; VolcEngine Ark / GLM / etc.):
   KB_LLM_API_KEY    your key
   KB_LLM_MODEL      e.g. doubao-seed-1-6-250615  or  glm-4.5-air
 
+The script also reads ROOT/.env.llm when present. Existing process
+environment variables take precedence over values in that file.
+
 Usage (from skill repo root):
   python3 scripts/llm_extract_articles.py --filter "ppt 幻灯片 演示" --limit 100   # pilot
   python3 scripts/llm_extract_articles.py --all --workers 4                        # full run
@@ -78,6 +81,28 @@ SYSTEM_PROMPT = """你是一个知识库编译器的提取引擎。你的任务�
 }"""
 
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+
+
+def load_env_file(path: Path) -> None:
+    """Load simple KEY=VALUE lines without overriding existing variables."""
+    if not path.exists():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key or key in os.environ:
+            continue
+        if (value.startswith('"') and value.endswith('"')) or (value.startswith("'") and value.endswith("'")):
+            value = value[1:-1]
+        os.environ[key] = value
 
 
 def parse_frontmatter(text: str) -> dict[str, str]:
@@ -213,6 +238,7 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="Re-extract even when content_hash is unchanged.")
     args = parser.parse_args()
 
+    load_env_file(ROOT / ".env.llm")
     args.base_url = os.environ.get("KB_LLM_BASE_URL", "")
     args.api_key = os.environ.get("KB_LLM_API_KEY", "")
     args.model = os.environ.get("KB_LLM_MODEL", "")
